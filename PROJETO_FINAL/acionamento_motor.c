@@ -12,14 +12,14 @@ volatile unsigned char *ponteiro_UCSR0B = (volatile unsigned char *) 0xC1;
 volatile unsigned char *ponteiro_UCSR0C = (volatile unsigned char *) 0xC2;
 volatile unsigned char *ponteiro_UDR0   = (volatile unsigned char *) 0xC6;
 
-// Registradores do Timer 2 (PWM dos motores: pino 11 / OC2A e pino 3 / OC2B)
+// Registradores do Timer 2 
 volatile unsigned char *ponteiro_TCCR2A = (volatile unsigned char *) 0xB0;
 volatile unsigned char *ponteiro_TCCR2B = (volatile unsigned char *) 0xB1;
 volatile unsigned char *ponteiro_TIMSK2 = (volatile unsigned char *) 0x70;
 volatile unsigned char *ponteiro_OCR2A  = (volatile unsigned char *) 0xB3;
 volatile unsigned char *ponteiro_OCR2B  = (volatile unsigned char *) 0xB4;
 
-// Registradores do Timer 0 (base de 1 ms em COMPA e pulso TRIG em COMPB)
+// Registradores do Timer 0 
 volatile unsigned char *ponteiro_TIFR0  = (volatile unsigned char *) 0x35;
 volatile unsigned char *ponteiro_TCCR0A = (volatile unsigned char *) 0x44;
 volatile unsigned char *ponteiro_TCCR0B = (volatile unsigned char *) 0x45;
@@ -28,13 +28,13 @@ volatile unsigned char *ponteiro_OCR0A  = (volatile unsigned char *) 0x47;
 volatile unsigned char *ponteiro_OCR0B  = (volatile unsigned char *) 0x48;
 volatile unsigned char *ponteiro_TIMSK0 = (volatile unsigned char *) 0x6E;
 
-// Registradores do Timer 1 (frequência de cintilação do LED em A5 / PC5)
+// Registradores do Timer 1 
 volatile unsigned char *ponteiro_TIMSK1 = (volatile unsigned char *) 0x6F;
 volatile unsigned char *ponteiro_TCCR1A = (volatile unsigned char *) 0x80;
 volatile unsigned char *ponteiro_TCCR1B = (volatile unsigned char *) 0x81;
 volatile unsigned int  *ponteiro_OCR1A  = (volatile unsigned int  *) 0x88;
 
-// Registradores de Interrupção Externa (INT0 -> pino 2 / PD2 para ECHO)
+// Registradores de Interrupção Externa 
 volatile unsigned char *ponteiro_EIMSK  = (volatile unsigned char *) 0x3D;
 volatile unsigned char *ponteiro_EICRA  = (volatile unsigned char *) 0x69;
 
@@ -122,24 +122,24 @@ void config_sensor(void) {
 void config(void){
     cli();
 
-    
-    *ponteiro_UBRR0H = 0x00;
-    *ponteiro_UBRR0L = 0x67;   
-    *ponteiro_UCSR0A = 0x00;   
-    *ponteiro_UCSR0B = 0xD8;    
-    *ponteiro_UCSR0C = 0x06;   
+    // USART: envio das mensagens e recebimento dos comandos
+    *ponteiro_UBRR0H = 0x00;     // UBRR0 alto = 0 (baud rate 9600 com F_CPU = 16 MHz)
+    *ponteiro_UBRR0L = 0x67;     // UBRR0 baixo = 103 -> 9600 bps
+    *ponteiro_UCSR0A = 0x00;     // Velocidade normal (U2X0 = 0), sem multi-processador
+    *ponteiro_UCSR0B = 0xD8;     // RXCIE0, TXCIE0, RXEN0 e TXEN0 habilitados
+    *ponteiro_UCSR0C = 0x06;     // Assíncrono, sem paridade, 1 stop bit, 8 bits de dados
 
-    
+    // Temporizador de 1 ms
     *ponteiro_TCNT0  = 0x00;
     *ponteiro_OCR0A  = 0xF9;     // 249 (250 ticks x 4 us = 1000 us = 1 ms)
     *ponteiro_TIMSK0 = 0x02;     // Habilita OCIE0A
-    *ponteiro_TCCR0A = 0x02;     // Modo CTC (WGM01 = 1)
+    *ponteiro_TCCR0A = 0x02;     // Modo CTC
     *ponteiro_TCCR0B = 0x03;     // Prescaler = 64
 
-    // Timer 2: PWM dos motores nos pinos 11 (OC2A) e 3 (OC2B), Prescaler = 32
+    // Timer 2: PWM dos motores nos pinos 11 (OC2A) e 3 (OC2B)
     *ponteiro_OCR2A  = 0xB3;     // Inicia em 70%
     *ponteiro_OCR2B  = 0xB3;     // Inicia em 70%
-    *ponteiro_TIMSK2 = 0x00;
+    *ponteiro_TIMSK2 = 0x00;     // Sem interrupções do Timer 2
     *ponteiro_TCCR2B = 0x03;     // Prescaler = 32
     *ponteiro_TCCR2A = 0xA3;     // Fast PWM não invertido em OC2A e OC2B
 
@@ -298,9 +298,7 @@ void maquina_estados(void){
     }
 }
 
-// ----------------------------------------------------------------------------
 // Disparo do pulso TRIG (>= 10 us) em PC0 (A0) via Timer 0 COMPB
-// ----------------------------------------------------------------------------
 void inicia_trigger(void){
     unsigned char alvo;
 
@@ -320,9 +318,7 @@ ISR(TIMER0_COMPB_vect){
     *ponteiro_TIMSK0 &= 0xFB;      // Desabilita interrupção COMPB até o próximo disparo
 }
 
-// ----------------------------------------------------------------------------
-// Medição da largura T do pulso ECHO (PD2 / INT0) por borda de subida e descida
-// ----------------------------------------------------------------------------
+// Medição da largura T do pulso ECHO por borda de subida e descida
 ISR(INT0_vect) {
     unsigned char tick_atual = *ponteiro_TCNT0;
 
@@ -347,9 +343,7 @@ ISR(INT0_vect) {
     }
 }
 
-// ----------------------------------------------------------------------------
 // Atualização periódica de 1 ms do sensor e da base de tempo geral
-// ----------------------------------------------------------------------------
 void atualiza_temporizacao_sensor_1ms(void) {
     contador_sensor++;
 
@@ -378,18 +372,14 @@ ISR(TIMER0_COMPA_vect){
     }
 }
 
-// ----------------------------------------------------------------------------
 // Cálculo da distância em cm: distância = velocidade_do_som * (T / 2)
-// ----------------------------------------------------------------------------
 int calculo_distancia(unsigned int tempo_em_us){
     float t_segundos = (float)tempo_em_us / 1000000.0;
     float dist_metros = 343.0 * (t_segundos / 2.0);
     return (int)(dist_metros * 100.0);
 }
 
-// ----------------------------------------------------------------------------
 // Controle do LED em A5 (PC5) com frequência inversamente proporcional à distância
-// ----------------------------------------------------------------------------
 void atualiza_velocidade_led(int dist_cm) {
     int dist_min = 4;
     int dist_max = 400;
